@@ -1,0 +1,84 @@
+import random
+import math
+
+
+def cost(state):
+    conflicts = 0
+
+    for i in range(8):
+        for j in range(i + 1, 8):
+
+            # Same row or same diagonal
+            if state[i] == state[j] or abs(state[i] - state[j]) == abs(i - j):
+                conflicts += 1
+
+    return conflicts
+
+
+def neighbour(state):
+    new_state = state.copy()
+
+    col = random.randint(0, 7)
+    row = random.randint(0, 7)
+
+    new_state[col] = row
+
+    return new_state
+
+
+
+def simulated_annealing():
+
+    current = [random.randint(0, 7) for i in range(8)]
+
+    T = 100
+
+    while T > 0.01:
+
+        if cost(current) == 0:
+            return current
+
+        next_state = neighbour(current)
+
+       
+        deltaE = cost(current) - cost(next_state)
+
+       
+        if deltaE > 0:
+            current = next_state
+
+  
+        else:
+            p = math.exp(deltaE / T)
+
+            if random.random() < p:
+                current = next_state
+
+       
+        T = T * 0.995
+
+    return current
+
+
+
+for i in range(100):
+
+    result = simulated_annealing()
+
+    if cost(result) == 0:
+        print("Solution found:")
+        print(result)
+
+      
+        for row in range(8):
+            for col in range(8):
+                if result[col] == row:
+                    print("Q", end=" ")
+                else:
+                    print(".", end=" ")
+            print()
+
+        break
+
+else:
+    print("Solution not found")
