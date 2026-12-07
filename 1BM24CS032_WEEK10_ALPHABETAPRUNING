@@ -1,0 +1,59 @@
+def alpha_beta(node, alpha, beta, maximizing):
+
+    if isinstance(node, int):
+        print("Visited:", node)
+        return node
+
+    if maximizing:
+        value = float('-inf')
+
+        for i, child in enumerate(node):
+            value = max(value, alpha_beta(
+                child, alpha, beta, False
+            ))
+
+            alpha = max(alpha, value)
+
+            if alpha >= beta:
+                for remaining in node[i+1:]:
+                    print("Pruned:", remaining)
+                break
+
+        return value
+
+    else:
+        value = float('inf')
+
+        for i, child in enumerate(node):
+            value = min(value, alpha_beta(
+                child, alpha, beta, True
+            ))
+
+            beta = min(beta, value)
+
+            if beta <= alpha:
+                for remaining in node[i+1:]:
+                    print("Pruned:", remaining)
+                break
+
+        return value
+
+
+# Given game tree
+tree = [
+    [[10, 9], [14, 18]],
+    [[5, 4], [50, 3]]
+]
+
+print("Alpha-Beta Pruning\n")
+
+result = alpha_beta(
+    tree,
+    float('-inf'),
+    float('inf'),
+    True
+)
+
+print("\nOptimal value at Root:", result)
+
+print("Deeksha Raju Naik - 1WN24CS086")
