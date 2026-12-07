@@ -1,0 +1,261 @@
+def is_variable(term):
+    return isinstance(term, str) and term[0].islower() and '(' not in term
+
+
+def parse_literal(literal):
+    literal = literal.strip()
+    is_neg = literal.startswith('~')
+
+    if is_neg:
+        literal = literal[1:].strip()
+
+    pred, args_str = literal.split('(', 1)
+    args = [arg.strip() for arg in args_str[:-1].split(',')]
+
+    return is_neg, pred.strip(), args
+
+
+def format_literal(is_neg, pred, args):
+    prefix = "~" if is_neg else ""
+    return f"{prefix}{pred}({', '.join(args)})"
+
+
+def substitute(theta, literal):
+    is_neg, pred, args = parse_literal(literal)
+    new_args = []
+
+    for arg in args:
+        while arg in theta:
+            arg = theta[arg]
+        new_args.append(arg)
+
+    return format_literal(is_neg, pred, new_args)
+
+
+def unify(args1, args2):
+    if len(args1) != len(args2):
+        return None
+
+    theta = {}
+
+    for a1, a2 in zip(args1, args2):
+        theta = unify_var(a1, a2, theta)
+
+        if theta is None:
+            return None
+
+    return theta
+
+
+def unify_var(x, y, theta):
+    if theta is None:
+        return None
+
+    while x in theta:
+        x = theta[x]
+
+    while y in theta:
+        y = theta[y]
+
+    if x == y:
+        return theta
+
+    elif is_variable(x):
+        theta[x] = y
+        return theta
+
+    elif is_variable(y):
+        theta[y] = x
+        return theta
+
+    else:
+        return None
+
+
+counter = 0
+
+
+def standardize_variables(clause):
+    global counter
+    counter += 1
+
+    var_map = {}
+    new_clause = []
+
+    for lit in clause:
+        is_neg, pred, args = parse_literal(lit)
+        new_args = []
+
+        for arg in args:
+            if is_variable(arg):
+                if arg not in var_map:
+                    var_map[arg] = f"{arg}_{counter}"
+
+                new_args.append(var_map[arg])
+
+            else:
+                new_args.append(arg)
+
+        new_clause.append(
+            format_literal(is_neg, pred, new_args)
+        )
+
+    return new_clause
+
+
+def resolve(ci, cj):
+    ci = standardize_variables(ci)
+    cj = standardize_variables(cj)
+
+    resolvents = []
+
+    for lit_i in ci:
+        neg_i, pred_i, args_i = parse_literal(lit_i)
+
+        for lit_j in cj:
+            neg_j, pred_j, args_j = parse_literal(lit_j)
+
+            if pred_i == pred_j and neg_i != neg_j:
+                theta = unify(args_i, args_j)
+
+                if theta is not None:
+                    new_clause = []
+
+                    for l in ci:
+                        if l != lit_i:
+                            new_clause.append(substitute(theta, l))
+
+                    for l in cj:
+                        if l != lit_j:
+                            sub_l = substitute(theta, l)
+
+                            if sub_l not in new_clause:
+                                new_clause.append(sub_l)
+
+                    resolvents.append((new_clause, theta))
+
+    return resolvents
+
+
+def normalize_clause(clause):
+    var_map = {}
+    normalized = []
+
+    for lit in sorted(clause):
+        neg, pred, args = parse_literal(lit)
+        new_args = []
+
+        for arg in args:
+            if is_variable(arg):
+                if arg not in var_map:
+                    var_map[arg] = f"v{len(var_map)}"
+                arg = var_map[arg]
+
+            new_args.append(arg)
+
+        normalized.append(
+            format_literal(neg, pred, new_args)
+        )
+
+    return tuple(sorted(normalized))
+
+
+def fol_resolution(kb, negated_goal):
+    clauses = [list(c) for c in kb]
+    clauses.append(list(negated_goal))
+
+    queue = [(len(clauses) - 1, [])]
+    visited = {normalize_clause(negated_goal)}
+
+    print("Initial Knowledge Base (CNF):")
+
+    for idx, c in enumerate(kb, 1):
+        print(f"{idx}. {' OR '.join(c)}")
+
+    print(f"\nNegated Goal: {' OR '.join(negated_goal)}")
+    print("-" * 60)
+
+    while queue:
+        curr_idx, history = queue.pop(0)
+        curr_clause = clauses[curr_idx]
+
+        for i in range(len(clauses)):
+
+            if i == curr_idx:
+                continue
+
+            target_clause = clauses[i]
+
+            for resolvent, theta in resolve(
+                curr_clause, target_clause
+            ):
+
+                step_info = (
+                    curr_clause,
+                    target_clause,
+                    resolvent,
+                    theta
+                )
+
+                new_history = history + [step_info]
+
+                if len(resolvent) == 0:
+                    print("PROOF TREE STEPS:")
+
+                    for step_num, (c1, c2, res, sub) in enumerate(
+                        new_history, 1
+                    ):
+
+                        res_str = (
+                            " OR ".join(res)
+                            if res else "{} (Empty Clause)"
+                        )
+
+                        print(f"\nStep {step_num}:")
+                        print(f"Resolve: [{' OR '.join(c1)}]")
+                        print(f"AND: [{' OR '.join(c2)}]")
+
+                        if sub:
+                            print(f"Substitution: {sub}")
+
+                        print(f"Result: {res_str}")
+
+                    print("\n" + "=" * 60)
+                    print("Contradiction reached!")
+                    print("Hence proved: likes(John, Peanuts)")
+
+                    return True
+
+                norm_key = normalize_clause(resolvent)
+
+                if norm_key not in visited:
+                    visited.add(norm_key)
+                    clauses.append(resolvent)
+
+                    queue.append(
+                        (len(clauses) - 1, new_history)
+                    )
+
+    print("Could not prove the goal.")
+    return False
+
+
+if __name__ == "__main__":
+
+    KB = [
+        ["~food(x)", "likes(John, x)"],
+        ["food(Apple)"],
+        ["food(Vegetables)"],
+        ["~eats(y, z)", "killed(y)", "food(z)"],
+        ["eats(Anil, Peanuts)"],
+        ["alive(Anil)"],
+        ["~eats(Anil, w)", "eats(Harry, w)"],
+        ["killed(g)", "alive(g)"],
+        ["~alive(k)", "~killed(k)"]
+    ]
+
+    NEGATED_QUERY = ["~likes(John, Peanuts)"]
+
+    fol_resolution(KB, NEGATED_QUERY)
+
+    print("\nDeeksha Raju Naik(1WN24CS086)")
